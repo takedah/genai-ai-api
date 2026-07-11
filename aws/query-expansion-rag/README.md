@@ -1,10 +1,26 @@
 日本語 | [English](README.en.md)
 
-# Query Expansion RAG API on CDK
+# Query Expansion RAG API on CDK（ガバメント AI 源内フォーク）
 
-## 概要
+本ソフトウェアは、デジタル庁が公開する「ガバメント AI 源内」（https://www.digital.go.jp/policies/genai）を基に開発された派生物です。**デジタル庁による推奨、認証又は保証を受けたものではありません。**
+
+## ライセンスとブランド要素
+
+本プロジェクトは MIT License のもとに公開されています。詳細は LICENSE ファイルを参照のこと。なお、コードのライセンス許諾は、公式ロゴ等のブランド要素の使用許諾を含まない。
+
+## 源内 AI アプリ の閉域ネットワークへのデプロイについて
 
 このプロジェクトは、デジタル庁 [genai-ai-api](https://github.com/digital-go-jp/genai-ai-api) をプライベートサブネットのみの閉域環境で動作するように CDK を一部改変したものです。
+
+### ドキュメントについて
+
+このプロジェクト内のドキュメントは、デジタル庁 [genai-ai-api](https://github.com/digital-go-jp/genai-ai-api) を元に改変したものでライセンスは CC BY 4.0 のもとで提供されています。
+
+以下は、フォーク元の README.md の記載です。
+
+___
+
+## 概要
 
 このプロジェクトは、AWS Cloud Development Kit (CDK) を利用して、AWS Bedrock Knowledge Base を活用したクエリ拡張 RAG (Retrieval-Augmented Generation) API をデプロイするための CDK プロジェクトです。
 
@@ -13,8 +29,6 @@
 - 設定ファイルを変更するだけで、複数の異なる仕様を持つRAGアプリケーションを一つのコードベースから並行してデプロイできます。
 - クエリ拡張、ナレッジベース検索、関連性評価、回答生成といった一連のRAG処理をLambda関数で実装しています。
 - API GatewayとLambdaを統合し、外部から安全に利用可能なAPIエンドポイントを提供します。
-
-このプロジェクト内のドキュメントは、デジタル庁 [genai-ai-api](https://github.com/digital-go-jp/genai-ai-api) を元に改変したものでライセンスは CC BY 4.0 のもとで提供されています。
 
 ## アーキテクチャ
 

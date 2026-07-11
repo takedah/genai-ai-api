@@ -1,10 +1,26 @@
 [日本語](README.md) | English
 
-# Query Expansion RAG API on CDK
+# Query Expansion RAG API on CDK (ガバメント AI 源内 Fork)
 
-## Overview
+This software is a derivative work based on "ガバメント AI 源内" (https://www.digital.go.jp/policies/genai) published by the Digital Agency. It is not endorsed, certified, or guaranteed by the Digital Agency.
+
+## License and Brand Elements
+
+This project is released under the MIT License. Please refer to the LICENSE file for details. Note that the license for the code does not include permission to use brand elements such as the official logo.
+
+## Deployment to Closed Network for Genai AI Application
 
 This project is a modified version of the [genai-ai-api](https://github.com/digital-go-jp/genai-ai-api) by Digital Agency of Japan, adapted to run on a network that has only private subnets.
+
+### About the Documentation
+
+Documents in this project are based on [genai-ai-api](https://github.com/digital-go-jp/genai-ai-api) by Digital Agency of Japan, licensed under CC BY 4.0.
+
+The following is the content from the Digital Agency's original documentation.
+
+___
+
+## Overview
 
 This project is a CDK project for deploying a Query Expansion RAG (Retrieval-Augmented Generation) API leveraging AWS Bedrock Knowledge Base using the AWS Cloud Development Kit (CDK).
 
@@ -13,8 +29,6 @@ Key features include:
 - Deploy multiple RAG applications with different specifications from a single codebase, simply by changing configuration files.
 - Implements the entire RAG pipeline (query expansion, knowledge base retrieval, relevance evaluation, answer generation) in Lambda functions.
 - Provides a secure, externally accessible API endpoint by integrating API Gateway and Lambda.
-
-Documents in this project are based on [genai-ai-api](https://github.com/digital-go-jp/genai-ai-api) by Digital Agency of Japan, licensed under CC BY 4.0.
 
 ## Architecture
 
