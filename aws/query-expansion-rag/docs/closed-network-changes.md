@@ -153,6 +153,7 @@ Lambda 関数に `vpc` / `vpcSubnets`（`PRIVATE_ISOLATED`）/ `securityGroups` 
 - `stack-input.ts` に `vpcCidr` パラメーターを追加（CIDR 形式のバリデーション付き、デフォルト `10.130.0.0/20`）
 - WAF 関連テストは上流のまま残し、`network-stack.test.ts` と `rag-lambda-api-stack.closed.test.ts` を新規追加。上流の `rag-lambda-api-stack.test.ts` は上流のまま（＝上流の挙動が壊れていないことの回帰テストとして機能する）
 - `apiLambdaIntegrationTimeout` を `parameter.local.ts` で設定。AWS 既定の上限は 29 秒で、上限緩和申請が承認されればそれ以上を指定できる（`stack-input.ts` のバリデーションは min 29 / max 300）
+- 検証用の `lib/test-client-stack.ts` は、上流の `rag-lambda/index.ts` と同じく `logs.LogGroup` を明示的に作成して `removalPolicy: DESTROY` を指定している（`logRetention` を使うとロググループが CloudFormation 管理外になり、destroy 後に残ってしまうため）
 - `jest.config.ts` で `test/integration/` を除外。`test/integration/cfn-equivalence.test.ts` は
   `test/snapshots/baseline/` に置かれた事前生成テンプレートを読みますが、この成果物は上流に
   コミットされておらず上流でも失敗します。ファイル自体は衝突回避のため削除せず残しています

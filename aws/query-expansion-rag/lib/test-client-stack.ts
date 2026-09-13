@@ -1,4 +1,4 @@
-import { CfnOutput, Duration, Stack, StackProps } from 'aws-cdk-lib';
+import { CfnOutput, Duration, RemovalPolicy, Stack, StackProps } from 'aws-cdk-lib';
 import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as logs from 'aws-cdk-lib/aws-logs';
@@ -37,8 +37,16 @@ export class TestClientStack extends Stack {
   constructor(scope: Construct, id: string, props: TestClientStackProps) {
     super(scope, id, props);
 
+    // ロググループを明示的に作成して CloudFormation の管理下に置く。
+    // logRetention（非推奨）を使うと、ロググループは Lambda サービスが自動作成する
+    // ため CFN 管理外となり、cdk destroy 後も残ってしまう。
+    const logGroup = new logs.LogGroup(this, 'PrivateApiTestClientLogGroup', {
+      removalPolicy: RemovalPolicy.DESTROY,
+      retention: logs.RetentionDays.ONE_DAY,
+    });
+
     const fn = new lambda.Function(this, 'PrivateApiTestClient', {
-      runtime: lambda.Runtime.PYTHON_3_13,
+      runtime: lambda.Runtime.PYTHON_3_14,
       handler: 'index.handler',
       description:
         'Invokes the private RAG API from inside the VPC (verification only)',
@@ -47,7 +55,7 @@ export class TestClientStack extends Stack {
       vpc: props.vpc,
       vpcSubnets: { subnetType: ec2.SubnetType.PRIVATE_ISOLATED },
       securityGroups: [props.securityGroup],
-      logRetention: logs.RetentionDays.ONE_DAY,
+      logGroup,
       code: lambda.Code.fromInline(`
 import json
 import socket
@@ -120,16 +128,6 @@ def handler(event, context):
           id: 'AwsSolutions-IAM4',
           reason:
             'Verification-only stack; the Lambda uses the AWS managed basic execution and VPC access policies',
-        },
-        {
-          id: 'AwsSolutions-IAM5',
-          reason:
-            'Verification-only stack; log retention custom resource requires wildcard permissions',
-        },
-        {
-          id: 'AwsSolutions-L1',
-          reason:
-            'Log retention custom resource runtime is managed by the CDK construct',
         },
       ],
       true

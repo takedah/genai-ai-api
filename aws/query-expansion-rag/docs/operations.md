@@ -25,7 +25,7 @@ IAM リソースの作成は CloudFormation が `cfn-exec-role` で行うため�
 
 ## 破棄（cdk destroy）の注意点
 
-**所要時間は 1 時間程度を見込むこと。** 以下の 2 点で高確率で止まる。
+**所要時間は 1 時間程度を見込むこと。** 1 と 2 は高確率で発生する。
 
 ### 1. VPC 接続 Lambda の ENI 解放が遅い
 
@@ -99,6 +99,58 @@ Export cannot be updated as it is in use by ...
 ```
 
 この場合は一度全スタックを destroy してから再デプロイする。
+
+### 4. CloudWatch Logs はスタック削除後も一部残る
+
+`cdk destroy` 後もロググループが残る。CloudFormation の管理下にないものがあるためで、
+課金は微小だが、放置すると次回デプロイ時に古いものが紛れて切り分けづらくなる。
+
+**残るもの（手動削除が必要）**
+
+| ロググループ | 作成主体 |
+|---|---|
+| `API-Gateway-Execution-Logs_<api-id>/<stage>` | API Gateway サービス（`loggingLevel` 設定時に自動作成） |
+| `/aws/lambda/<stack>-CustomS3AutoDeleteObjectsCu-*` | CDK 内部のカスタムリソース |
+| `/aws/lambda/<stack>-CustomVpcRestrictDefaultSGCustomR-*` | 同上 |
+
+**消えるもの**
+
+`logs.LogGroup` を明示的に作って `removalPolicy: RemovalPolicy.DESTROY` を指定し、
+Lambda の `logGroup` プロパティに渡したもの。上流の `rag-lambda/index.ts` と
+fork の `test-client-stack.ts` はこの方式をとっている。
+
+Lambda の `logRetention` プロパティは使わないこと。ロググループは Lambda サービスが
+自動作成する扱いになり CFN 管理外となるため destroy 後に残る。カスタムリソース用の
+ロググループも余分に増える。このプロパティ自体が非推奨で、`logGroup` への移行が
+推奨されている。
+
+**削除手順**
+
+他プロジェクトのロググループを巻き込まないよう、命名と作成日時の両方で絞り込む。
+このプロジェクトが作るものは以下の接頭辞を持つ。
+
+```bash
+# 候補の確認（サイズと作成日時も見る）
+aws logs describe-log-groups \
+  --query 'sort_by(logGroups,&creationTime)[].[logGroupName,creationTime,storedBytes]' \
+  --output text
+
+# 当プロジェクト分の抽出
+aws logs describe-log-groups --query "logGroups[?
+    contains(logGroupName,'qerag')
+ || contains(logGroupName,'NetworkStack-')
+ || contains(logGroupName,'TestClientStack-')
+].logGroupName" --output text
+```
+
+`API-Gateway-Execution-Logs_*` は API ID でしか判別できない。デプロイ中に
+`aws apigateway get-rest-apis` で自分の API ID を控えておくか、スタック出力の
+`ApiEndpoint` の URL から取得する。**同じアカウントで他に API Gateway を
+使っているプロジェクトがある場合は特に注意すること。**
+
+```bash
+aws logs delete-log-group --log-group-name <ロググループ名>
+```
 
 ## Knowledge Base へのデータ投入
 
