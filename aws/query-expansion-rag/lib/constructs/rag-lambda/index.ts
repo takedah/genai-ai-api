@@ -21,10 +21,11 @@ export interface RagLambdaProps {
   encryptionKey: kms.IKey;
   /** Bedrock regions allowed for model invocation (defaults to deploy region if not specified) */
   bedrockRegions?: string[];
-  /** VPC to attach the Lambda function to */
-  vpc: ec2.IVpc;
-  /** Security group attached to the Lambda function */
-  securityGroup: ec2.ISecurityGroup;
+  // --- fork-local additions (closed network) ---
+  /** VPC to attach the Lambda function to. 未指定なら VPC 外で実行（上流と同じ挙動） */
+  vpc?: ec2.IVpc;
+  /** Security group for the VPC-attached Lambda function. vpc 指定時は必須 */
+  securityGroup?: ec2.ISecurityGroup;
 }
 
 export class RagLambda extends Construct {
@@ -171,9 +172,14 @@ export class RagLambda extends Construct {
       description: 'RAG Lambda function with query expansion and KB retrieval',
       memorySize: 512,
       timeout: Duration.seconds(900),
-      vpc: props.vpc,
-      vpcSubnets: { subnetType: ec2.SubnetType.PRIVATE_ISOLATED },
-      securityGroups: [props.securityGroup],
+      // --- fork-local addition (closed network) ---
+      ...(props.vpc
+        ? {
+            vpc: props.vpc,
+            vpcSubnets: { subnetType: ec2.SubnetType.PRIVATE_ISOLATED },
+            securityGroups: props.securityGroup ? [props.securityGroup] : undefined,
+          }
+        : {}),
       environment: {
         KNOWLEDGE_BASE_ID: props.knowledgeBaseId,
         KB_NUM_RESULTS: '20',

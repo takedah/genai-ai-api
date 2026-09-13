@@ -4,17 +4,29 @@
 
 This software is a derivative work based on "ガバメント AI 源内" (https://www.digital.go.jp/policies/genai) published by the Digital Agency. It is not endorsed, certified, or guaranteed by the Digital Agency.
 
+This fork modifies the upstream [genai-ai-api](https://github.com/digital-go-jp/genai-ai-api) to run on a closed network (a VPC with private subnets only).
+
 ## License and Brand Elements
 
 This project is released under the MIT License. Please refer to the LICENSE file for details. Note that the license for the code does not include permission to use brand elements such as the official logo.
 
-## Deployment to Closed Network for Genai AI Application
-
-This project is a modified version of the [genai-ai-api](https://github.com/digital-go-jp/genai-ai-api) by Digital Agency of Japan, adapted to run on a network that has only private subnets.
-
-### About the Documentation
-
 Documents in this project are based on [genai-ai-api](https://github.com/digital-go-jp/genai-ai-api) by Digital Agency of Japan, licensed under CC BY 4.0.
+
+## Differences in this fork (important)
+
+Everything below is carried over from the upstream README unchanged. The closed-network setup differs from upstream on the following points — read [docs/closed-network-changes.md](docs/closed-network-changes.md) first.
+
+| Item | Upstream | This fork |
+|---|---|---|
+| Entry point | `bin/qe-rag-apis.ts` | `bin/qe-rag-apis-closed.ts` (what `app` in `cdk.json` points to) |
+| API exposure | Regional API Gateway + IP restriction via WAF | Private API Gateway + VPC-endpoint-only access via resource policy |
+| Where deploy config lives | `deploy_envs` in `parameter.ts` | `parameter.local.ts` (`cdk.json` stays identical to upstream) |
+
+As a result, the "IP Address Restriction Configuration" section below does not apply to this fork. The VPC CIDR, `switchRoleName`, log level and so on are configured in `parameter.local.ts`.
+
+See [docs/UPSTREAM.md](docs/UPSTREAM.md) for how upstream updates are merged, and [docs/operations.md](docs/operations.md) for deployment and teardown caveats.
+
+---
 
 The following is the content from the Digital Agency's original documentation.
 
@@ -146,17 +158,38 @@ This project allows flexible deployment content changes through configuration co
         - Items described in the individual configuration file in `config/apps/` override the default configuration in `config/defaults/`.
         - For items not described in the individual configuration file, the values from the default configuration are automatically applied.
 
-#### Network Configuration (Private API)
+#### IP Address Restriction Configuration
 
-The API is deployed as a Private API Gateway in a VPC containing only private subnets. `NetworkStack` provisions the VPC, private subnets, and VPC endpoints (`bedrock-runtime`, `bedrock-agent-runtime`, `kms`, `logs`, `execute-api`, `s3`). The Lambda function is attached to the private subnets.
+This API can use AWS WAF to restrict access by IP address. Configuration is done for each environment.
 
-The API Gateway resource policy restricts `aws:SourceVpce` to the `execute-api` VPC endpoint, so the API is reachable only from clients inside the same VPC, peered VPCs, or networks connected via VPN / Direct Connect.
+1.  **Edit `parameter.ts`**
 
-To change the VPC CIDR, edit `vpcCidr` in `cdk.json` (default: `10.130.0.0/20`).
+    In the `deploy_envs` object in the `parameter.ts` file, describe `allowedIpV4AddressRanges` or `allowedIpV6AddressRanges` in CIDR format for each environment (`-dev`, `-stg`, `-prd`, etc.).
 
-#### Others
+    ```typescript
+    // parameter.ts
+    const deploy_envs: Record<string, Partial<StackInput>> = {
+      "-dev": {
+        // Allow access only from development environment
+        allowedIpV4AddressRanges: [
+          "192.168.0.0/32",
+          "192.168.0.1/32",
+        ],
+      },
+      "-stg": {
+        // Allow access only from staging environment
+        allowedIpV4AddressRanges: [
+          "192.168.1.0/32",
+          "192.168.1.1/32",
+        ],
+      },
+      // ...
+    };
+    ```
 
-Set the `switchRoleName` line in `cdk.json` to the name of an actual existing IAM Role. (Otherwise, CDK will fail to create resources that reference this IAM Role.)
+2.  **Deploy**
+
+    Save the file and run `cdk deploy --all -c env=-dev` to apply WAF rules to API Gateway that allow access only from the specified IP addresses.
 
 ## Configuration Reference
 

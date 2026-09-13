@@ -13,45 +13,10 @@ const getContext = (app: cdk.App): StackInput => {
   return params;
 };
 
-// デプロイ先ごとに異なるパラメータを定義する必要がある場合は以下のセクションを編集する
-const deploy_envs: Record<string, Partial<StackInput>> = {
-  "-dev": {
-    // "qeRagAppNames": [
-    //   {"appName": "qerag", "appParamFile": "qerag.toml"}
-    // ],
-
-    "qeRagAppNamesWithS3Vectors": [
-      {"appName": "qerag-shared-1", "appParamFile": "qerag.toml"}
-    ],
-
-    // SSO スイッチロールを使用する場合はロール名を指定してください（不要な場合は削除可）
-    // switchRoleName: "AWSReservedSSO_SwitchOnlyRole_xxxxxxxxxxxx",
-
-    // Bedrock モデルを呼び出し可能なリージョン一覧（省略時はデプロイリージョンのみ）
-    // bedrockRegions: ["ap-northeast-1", "ap-northeast-3"],
-
-    // ログレベル（開発環境ではDEBUGログを出力）
-    logLevel: "DEBUG",
-  },
-  // "-stg": {
-  //   // ステージング環境にデプロイするRAG API定義
-  //   "qeRagAppNamesWithSharedCmek": [
-  //     {"appName": "qerag-shared-1", "appParamFile": "qerag.toml"}
-  //   ],
-
-  //   // ログレベル（ステージング環境ではINFOログを出力）
-  //   logLevel: "INFO",
-  // },
-  // "-prd": {
-  //   // 本番環境にデプロイするRAG API定義
-  //   "qeRagAppNamesWithSharedCmek": [
-  //     {"appName": "qerag-shared-1", "appParamFile": "qerag.toml"}
-  //   ],
-
-  //   // ログレベル（本番環境ではINFOログを出力）
-  //   logLevel: "INFO",
-  // },
-};
+// デプロイ先ごとに異なるパラメータは fork ローカルの parameter.local.ts で定義する。
+// （上流ではこの位置にサンプルの deploy_envs がインラインで書かれている。
+//   上流サンプルの中身は `git show upstream/main:aws/query-expansion-rag/parameter.ts` で参照可能）
+import { deploy_envs } from './parameter.local';
 
 // CDK Context > parameter.ts の順でパラメータを取得する
 export const getParams = (app: cdk.App): StackInput => {
@@ -135,3 +100,4 @@ export function validateAppNames(params: StackInput): void {
     );
   }
 }
+

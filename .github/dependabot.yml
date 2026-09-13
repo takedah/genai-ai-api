@@ -8,9 +8,9 @@ version: 2
 updates:
   - package-ecosystem: "npm"
     directories:
+      # fork では aws/query-expansion-rag のみを維持しているため、
+      # google-cloud / azure は対象から外している（上流では 3 つとも対象）
       - "/aws/**"
-      - "/google-cloud/**"
-      - "/azure/**"
     schedule:
       interval: "weekly"
     cooldown:
@@ -25,9 +25,9 @@ updates:
 
   - package-ecosystem: "pip"
     directories:
+      # fork では aws/query-expansion-rag のみを維持しているため、
+      # google-cloud / azure は対象から外している（上流では 3 つとも対象）
       - "/aws/**"
-      - "/google-cloud/**"
-      - "/azure/**"
     schedule:
       interval: "weekly"
     cooldown:

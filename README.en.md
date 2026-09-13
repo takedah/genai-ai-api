@@ -1,6 +1,28 @@
 [日本語](README.md) | English
 
-# GENAI AI Applications
+# GENAI AI Applications (Closed-Network Fork)
+
+> **This repository is a fork.**
+> It is a derivative work based on [genai-ai-api](https://github.com/digital-go-jp/genai-ai-api)
+> by the Digital Agency, and is **not endorsed, certified, or guaranteed by the Digital Agency.**
+>
+> | | |
+> |---|---|
+> | Maintained directory | **[`aws/query-expansion-rag`](aws/query-expansion-rag) only** — modified to run on a closed network (a VPC with private subnets only) |
+> | Other directories | `azure/`, `google-cloud/` and the other `aws/` apps are carried over from upstream unmodified |
+> | Closed-network changes | [aws/query-expansion-rag/docs/closed-network-changes.md](aws/query-expansion-rag/docs/closed-network-changes.md) |
+> | Upstream sync procedure | [aws/query-expansion-rag/docs/UPSTREAM.md](aws/query-expansion-rag/docs/UPSTREAM.md) |
+>
+> Issues and pull requests are accepted only for changes specific to this fork.
+> For anything in the upstream code, please use the
+> [upstream repository](https://github.com/digital-go-jp/genai-ai-api).
+> See [.github/SECURITY.md](.github/SECURITY.md) for vulnerability reporting.
+
+---
+
+The following is the content from the Digital Agency's original documentation.
+
+---
 
 ## Overview
 

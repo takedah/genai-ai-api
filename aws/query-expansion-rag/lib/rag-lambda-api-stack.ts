@@ -4,6 +4,7 @@ import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as kms from 'aws-cdk-lib/aws-kms';
 import * as logs from 'aws-cdk-lib/aws-logs';
+import * as wafv2 from 'aws-cdk-lib/aws-wafv2';
 import { NagSuppressions } from 'cdk-nag';
 import { Construct } from 'constructs';
 import { RagLambda } from './constructs/rag-lambda';
@@ -27,6 +28,8 @@ const API_QUOTA_CONFIG = {
 interface RagLambdaApiStackProps extends StackProps {
   /** Application name identifier */
   readonly appName: string;
+  /** ARN of WAF WebACL to associate with API Gateway. 未指定なら WAF を関連付けない */
+  readonly webAclArn?: string;
   /** Bedrock Knowledge Base ID */
   readonly knowledgeBaseId: string;
   /** IAM role for switch role access */
@@ -41,12 +44,23 @@ interface RagLambdaApiStackProps extends StackProps {
   readonly apiLambdaIntegrationTimeout: number;
   /** Bedrock regions allowed for model invocation (defaults to deploy region if not specified) */
   readonly bedrockRegions?: string[];
-  /** VPC for the Lambda function */
-  readonly vpc: ec2.IVpc;
-  /** Security group for the Lambda function */
-  readonly lambdaSecurityGroup: ec2.ISecurityGroup;
-  /** VPC endpoint for execute-api — used to restrict the Private API */
-  readonly executeApiVpcEndpoint: ec2.IInterfaceVpcEndpoint;
+  // --- fork-local additions (closed network) ---
+  /** VPC for the Lambda function. 未指定なら VPC 外で実行（上流と同じ挙動） */
+  readonly vpc?: ec2.IVpc;
+  /** Security group for the VPC-attached Lambda function */
+  readonly lambdaSecurityGroup?: ec2.ISecurityGroup;
+  /**
+   * execute-api VPC endpoint. 指定すると REST API を PRIVATE 化し、
+   * リソースポリシーで当該エンドポイント経由のリクエストのみを許可する。
+   */
+  readonly executeApiVpcEndpoint?: ec2.IInterfaceVpcEndpoint;
+  /**
+   * 追加で許可する execute-api VPC エンドポイント ID。
+   * 別 VPC（共有リソース VPC 等）のエンドポイント経由でも呼ばせたい場合に指定する。
+   * プライベート DNS はリージョン全体のワイルドカードのため、クライアントが
+   * どの VPC の DNS で解決したかによって aws:SourceVpce が変わる点に注意。
+   */
+  readonly additionalExecuteApiVpcEndpointIds?: string[];
 }
 
 /**
@@ -56,7 +70,7 @@ export class RagLambdaApiStack extends Stack {
   constructor(scope: Construct, id: string, props: RagLambdaApiStackProps) {
     super(scope, id, props);
 
-    // Create RAG Lambda function (VPC-attached)
+    // Create RAG Lambda function
     const ragFunction = new RagLambda(this, 'RagLambda', {
       knowledgeBaseId: props.knowledgeBaseId,
       appName: props.appName,
@@ -68,11 +82,12 @@ export class RagLambdaApiStack extends Stack {
       securityGroup: props.lambdaSecurityGroup,
     });
 
-    // Create Private API Gateway REST API restricted to the execute-api VPC endpoint
+    // Create API Gateway REST API
     const restApi = this.createRestApi(
       props.appName,
       props.encryptionKey,
-      props.executeApiVpcEndpoint
+      props.executeApiVpcEndpoint,
+      props.additionalExecuteApiVpcEndpointIds
     );
 
     // Configure usage plan and API key
@@ -80,6 +95,11 @@ export class RagLambdaApiStack extends Stack {
 
     // Add gateway responses for CORS
     this.addGatewayResponses(restApi);
+
+    // Associate WAF WebACL（閉域構成では webAclArn 未指定のためスキップ）
+    if (props.webAclArn) {
+      this.associateWaf(restApi, props.webAclArn);
+    }
 
     // Create POST /invoke endpoint
     const invokeEndpoint = this.createInvokeEndpoint(
@@ -95,17 +115,17 @@ export class RagLambdaApiStack extends Stack {
     this.createOutputs(restApi, apiKey, props.switchRole);
 
     // Apply CDK-NAG suppressions
-    this.applyNagSuppressions(restApi, invokeEndpoint);
+    this.applyNagSuppressions(restApi, invokeEndpoint, props.executeApiVpcEndpoint);
   }
 
   /**
-   * Create Private REST API with logging and CORS, restricted via resource policy
-   * to the supplied execute-api VPC endpoint.
+   * Create REST API with logging and CORS
    */
   private createRestApi(
     appName: string,
     encryptionKey: kms.IKey,
-    executeApiVpcEndpoint: ec2.IInterfaceVpcEndpoint
+    executeApiVpcEndpoint?: ec2.IInterfaceVpcEndpoint,
+    additionalExecuteApiVpcEndpointIds?: string[]
   ): apigateway.RestApi {
     const accessLogGroup = new logs.LogGroup(this, `${appName}-ApiGatewayLogGroup`, {
       encryptionKey: encryptionKey,
@@ -113,35 +133,32 @@ export class RagLambdaApiStack extends Stack {
       retention: logs.RetentionDays.ONE_WEEK,
     });
 
-    // Resource policy: deny everything not coming through the designated VPC endpoint.
-    const resourcePolicy = new iam.PolicyDocument({
-      statements: [
-        new iam.PolicyStatement({
-          effect: iam.Effect.ALLOW,
-          principals: [new iam.AnyPrincipal()],
-          actions: ['execute-api:Invoke'],
-          resources: ['execute-api:/*'],
-        }),
-        new iam.PolicyStatement({
-          effect: iam.Effect.DENY,
-          principals: [new iam.AnyPrincipal()],
-          actions: ['execute-api:Invoke'],
-          resources: ['execute-api:/*'],
-          conditions: {
-            StringNotEquals: {
-              'aws:SourceVpce': executeApiVpcEndpoint.vpcEndpointId,
-            },
-          },
-        }),
-      ],
-    });
+    // --- fork-local addition (closed network) ---
+    // 追加で許可する execute-api エンドポイントを ID から解決する
+    const additionalEndpoints = (additionalExecuteApiVpcEndpointIds ?? []).map(
+      (vpcEndpointId, i) =>
+        ec2.InterfaceVpcEndpoint.fromInterfaceVpcEndpointAttributes(
+          this,
+          `${appName}-AdditionalExecuteApiEndpoint${i + 1}`,
+          { vpcEndpointId, port: 443 }
+        )
+    );
 
     return new apigateway.RestApi(this, `${appName}-RagApi`, {
-      endpointConfiguration: {
-        types: [apigateway.EndpointType.PRIVATE],
-        vpcEndpoints: [executeApiVpcEndpoint],
-      },
-      policy: resourcePolicy,
+      // --- fork-local branch (closed network) ---
+      // executeApiVpcEndpoint 指定時のみ PRIVATE 化。未指定なら上流どおり REGIONAL。
+      ...(executeApiVpcEndpoint
+        ? {
+            endpointConfiguration: {
+              types: [apigateway.EndpointType.PRIVATE],
+              vpcEndpoints: [executeApiVpcEndpoint, ...additionalEndpoints],
+            },
+            policy: privateApiResourcePolicy([
+              executeApiVpcEndpoint,
+              ...additionalEndpoints,
+            ]),
+          }
+        : { endpointTypes: [apigateway.EndpointType.REGIONAL] }),
       deployOptions: {
         dataTraceEnabled: true,
         metricsEnabled: true,
@@ -194,6 +211,16 @@ export class RagLambdaApiStack extends Stack {
     api.addGatewayResponse('Api5XX', {
       type: apigateway.ResponseType.DEFAULT_5XX,
       responseHeaders: corsHeaders,
+    });
+  }
+
+  /**
+   * Associate WAF WebACL with API Gateway
+   */
+  private associateWaf(api: apigateway.RestApi, webAclArn: string): void {
+    new wafv2.CfnWebACLAssociation(this, 'ApiWafAssociation', {
+      resourceArn: api.deploymentStage.stageArn,
+      webAclArn: webAclArn,
     });
   }
 
@@ -280,7 +307,8 @@ export class RagLambdaApiStack extends Stack {
    */
   private applyNagSuppressions(
     api: apigateway.RestApi,
-    invokeResource: apigateway.Resource
+    invokeResource: apigateway.Resource,
+    executeApiVpcEndpoint?: ec2.IInterfaceVpcEndpoint
   ): void {
     NagSuppressions.addResourceSuppressions(
       api,
@@ -290,13 +318,18 @@ export class RagLambdaApiStack extends Stack {
           reason:
             'Request validation is implemented in the Lambda function with comprehensive input validation and error handling',
         },
-        {
-          id: 'AwsSolutions-APIG3',
-          reason:
-            'Private API Gateway accessed only via execute-api VPC endpoint; access is restricted by resource policy on aws:SourceVpce instead of WAFv2 (WAFv2 is not supported on Private REST APIs)',
-        },
+        // --- fork-local addition (closed network) ---
+        ...(executeApiVpcEndpoint
+          ? [
+              {
+                id: 'AwsSolutions-APIG3',
+                reason:
+                  'Private API Gateway accessed only via execute-api VPC endpoint; access is restricted by resource policy on aws:SourceVpce instead of WAFv2 (WAFv2 is not supported on Private REST APIs)',
+              },
+            ]
+          : []),
       ],
-      true
+      executeApiVpcEndpoint !== undefined
     );
 
     NagSuppressions.addResourceSuppressionsByPath(
@@ -325,4 +358,36 @@ export class RagLambdaApiStack extends Stack {
       ]
     );
   }
+}
+
+// --- fork-local addition (closed network) ---
+/**
+ * Private REST API 用のリソースポリシー。
+ * 全プリンシパルに execute-api:Invoke を許可したうえで、
+ * 指定した VPC エンドポイントを経由しないリクエストを全て拒否する。
+ */
+function privateApiResourcePolicy(
+  executeApiVpcEndpoints: ec2.IInterfaceVpcEndpoint[]
+): iam.PolicyDocument {
+  return new iam.PolicyDocument({
+    statements: [
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        principals: [new iam.AnyPrincipal()],
+        actions: ['execute-api:Invoke'],
+        resources: ['execute-api:/*'],
+      }),
+      new iam.PolicyStatement({
+        effect: iam.Effect.DENY,
+        principals: [new iam.AnyPrincipal()],
+        actions: ['execute-api:Invoke'],
+        resources: ['execute-api:/*'],
+        conditions: {
+          StringNotEquals: {
+            'aws:SourceVpce': executeApiVpcEndpoints.map((e) => e.vpcEndpointId),
+          },
+        },
+      }),
+    ],
+  });
 }

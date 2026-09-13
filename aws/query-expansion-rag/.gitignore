@@ -1,8 +1,14 @@
 *.js
 *.d.ts
 .claude/
-node_modules/
-cdk.out/
 !custom-resources/oss-index.js
 !test/unit/oss-index.test.js
+
+# --- fork-local additions ---
+node_modules/
+cdk.out/
 .DS_Store
+
+# ローカルのデプロイ設定。実在するロール名・ユーザー名・VPC ID などを含むためコミットしない。
+# parameter.local.example.ts をコピーして作成する。
+parameter.local.ts

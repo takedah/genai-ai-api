@@ -140,4 +140,121 @@ describe('NetworkStack', () => {
       expect(stack.executeApiVpcEndpoint).toBeDefined();
     });
   });
+
+  describe('既存 VPC モード', () => {
+    const existingVpc = {
+      vpcId: 'vpc-0123456789abcdef0',
+      vpcCidrBlock: '10.20.0.0/16',
+      subnets: [
+        { availabilityZone: 'ap-northeast-1a', cidrBlock: '10.20.100.0/24' },
+        { availabilityZone: 'ap-northeast-1c', cidrBlock: '10.20.101.0/24' },
+      ],
+    };
+
+    function build(): Template {
+      const localApp = new cdk.App();
+      return Template.fromStack(
+        new NetworkStack(localApp, 'TestExistingVpcStack', {
+          vpcCidr: '10.130.0.0/20',
+          existingVpc,
+          env: { account: '123456789012', region: 'ap-northeast-1' },
+        })
+      );
+    }
+
+    test('VPC を作成しない', () => {
+      build().resourceCountIs('AWS::EC2::VPC', 0);
+    });
+
+    test('既存 VPC 内に指定した CIDR / AZ でサブネットを作成する', () => {
+      const t = build();
+      t.resourceCountIs('AWS::EC2::Subnet', 2);
+      for (const subnet of existingVpc.subnets) {
+        t.hasResourceProperties('AWS::EC2::Subnet', {
+          VpcId: existingVpc.vpcId,
+          CidrBlock: subnet.cidrBlock,
+          AvailabilityZone: subnet.availabilityZone,
+          MapPublicIpOnLaunch: false,
+        });
+      }
+    });
+
+    test('サブネットごとに専用ルートテーブルを作成し、既存のものを流用しない', () => {
+      const t = build();
+      t.resourceCountIs('AWS::EC2::RouteTable', 2);
+      t.resourceCountIs('AWS::EC2::SubnetRouteTableAssociation', 2);
+      // local ルート以外のルートは作らない（完全隔離）
+      t.resourceCountIs('AWS::EC2::Route', 0);
+    });
+
+    test('VPC 単位ではなくサブネット単位でフローログを取得する', () => {
+      const t = build();
+      t.resourceCountIs('AWS::EC2::FlowLog', 2);
+      t.hasResourceProperties('AWS::EC2::FlowLog', {
+        ResourceType: 'Subnet',
+        TrafficType: 'ALL',
+      });
+    });
+
+    test('VPC エンドポイントを 6 つ作成する', () => {
+      build().resourceCountIs('AWS::EC2::VPCEndpoint', 6);
+    });
+
+    test('Lambda 用 SG の egress は既存 VPC の CIDR 向けになる', () => {
+      build().hasResourceProperties('AWS::EC2::SecurityGroup', {
+        GroupDescription: 'Security group for RAG Lambda functions',
+        SecurityGroupEgress: Match.arrayWith([
+          Match.objectLike({
+            CidrIp: existingVpc.vpcCidrBlock,
+            FromPort: 443,
+            ToPort: 443,
+          }),
+        ]),
+      });
+    });
+  });
+
+  describe('VPC エンドポイントの再利用', () => {
+    test('ID を指定したサービスはエンドポイントを新規作成しない', () => {
+      const localApp = new cdk.App();
+      const t = Template.fromStack(
+        new NetworkStack(localApp, 'TestReuseStack', {
+          vpcCidr: '10.130.0.0/20',
+          vpcEndpointIds: {
+            bedrockRuntime: 'vpce-aaaaaaaaaaaaaaaaa',
+            bedrockAgentRuntime: 'vpce-bbbbbbbbbbbbbbbbb',
+            kms: 'vpce-ccccccccccccccccc',
+            logs: 'vpce-ddddddddddddddddd',
+            executeApi: 'vpce-eeeeeeeeeeeeeeeee',
+            s3: 'vpce-fffffffffffffffff',
+          },
+          env: { account: '123456789012', region: 'ap-northeast-1' },
+        })
+      );
+      t.resourceCountIs('AWS::EC2::VPCEndpoint', 0);
+    });
+
+    test('一部だけ指定した場合は残りを新規作成する', () => {
+      const localApp = new cdk.App();
+      const t = Template.fromStack(
+        new NetworkStack(localApp, 'TestPartialReuseStack', {
+          vpcCidr: '10.130.0.0/20',
+          vpcEndpointIds: { bedrockRuntime: 'vpce-aaaaaaaaaaaaaaaaa' },
+          env: { account: '123456789012', region: 'ap-northeast-1' },
+        })
+      );
+      // 6 つのうち bedrock-runtime だけ既存を再利用
+      t.resourceCountIs('AWS::EC2::VPCEndpoint', 5);
+    });
+
+    test('再利用した execute-api エンドポイント ID がスタックから公開される', () => {
+      const localApp = new cdk.App();
+      const stack = new NetworkStack(localApp, 'TestExecuteApiReuseStack', {
+        vpcCidr: '10.130.0.0/20',
+        vpcEndpointIds: { executeApi: 'vpce-eeeeeeeeeeeeeeeee' },
+        env: { account: '123456789012', region: 'ap-northeast-1' },
+      });
+      expect(stack.executeApiVpcEndpoint.vpcEndpointId).toBe('vpce-eeeeeeeeeeeeeeeee');
+    });
+  });
 });

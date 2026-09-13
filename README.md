@@ -1,6 +1,27 @@
 日本語 | [English](README.en.md)
 
-# 源内 AI アプリ
+# 源内 AI アプリ（閉域ネットワーク対応フォーク）
+
+> **このリポジトリは fork です。**
+> デジタル庁 [genai-ai-api](https://github.com/digital-go-jp/genai-ai-api) を基に開発された派生物であり、
+> **デジタル庁による推奨、認証又は保証を受けたものではありません。**
+>
+> | | |
+> |---|---|
+> | 維持しているディレクトリ | **[`aws/query-expansion-rag`](aws/query-expansion-rag) のみ** — 閉域ネットワーク（プライベートサブネットのみの VPC）で動作するよう改変しています |
+> | その他のディレクトリ | `azure/` `google-cloud/` および `aws/` の他アプリは、上流の更新をそのまま取り込むだけで改変していません |
+> | 閉域化の変更点 | [aws/query-expansion-rag/docs/closed-network-changes.md](aws/query-expansion-rag/docs/closed-network-changes.md) |
+> | 上流への追従手順 | [aws/query-expansion-rag/docs/UPSTREAM.md](aws/query-expansion-rag/docs/UPSTREAM.md) |
+>
+> Issue / Pull Request は本 fork 固有の変更に関するもののみ受け付けます。
+> 上流のコードに関する報告は[上流リポジトリ](https://github.com/digital-go-jp/genai-ai-api)へお願いします。
+> 脆弱性の報告先は [.github/SECURITY.md](.github/SECURITY.md) を参照してください。
+
+---
+
+以下は、フォーク元の README.md の記載です。
+
+---
 
 ## 概要
 

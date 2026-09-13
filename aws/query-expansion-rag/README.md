@@ -4,17 +4,29 @@
 
 本ソフトウェアは、デジタル庁が公開する [ガバメント AI 源内](https://www.digital.go.jp/policies/genai) を基に開発された派生物です。**デジタル庁による推奨、認証又は保証を受けたものではありません。**
 
+このフォークは、上流 [genai-ai-api](https://github.com/digital-go-jp/genai-ai-api) を閉域ネットワーク（プライベートサブネットのみの VPC）で動作するように改変したものです。
+
 ## ライセンスとブランド要素
 
 本プロジェクトは MIT License のもとに公開されています。詳細は LICENSE ファイルを参照のこと。なお、コードのライセンス許諾は、公式ロゴ等のブランド要素の使用許諾を含まない。
 
-## 源内 AI アプリ の閉域ネットワークへのデプロイについて
+このプロジェクト内のドキュメントは、デジタル庁 [genai-ai-api](https://github.com/digital-go-jp/genai-ai-api) を元に改変したもので、ライセンスは CC BY 4.0 のもとで提供されています。
 
-このプロジェクトは、デジタル庁 [genai-ai-api](https://github.com/digital-go-jp/genai-ai-api) をプライベートサブネットのみの閉域環境で動作するように CDK を一部改変したものです。
+## 本フォークでの差異（重要）
 
-### ドキュメントについて
+以降の本文は上流の README をそのまま引き継いでいます。閉域構成では以下の点が上流と異なるため、先に [docs/closed-network-changes.md](docs/closed-network-changes.md) を読んでください。
 
-このプロジェクト内のドキュメントは、デジタル庁 [genai-ai-api](https://github.com/digital-go-jp/genai-ai-api) を元に改変したものでライセンスは CC BY 4.0 のもとで提供されています。
+| 項目 | 上流 | 本フォーク |
+|---|---|---|
+| エントリポイント | `bin/qe-rag-apis.ts` | `bin/qe-rag-apis-closed.ts`（`cdk.json` の `app` が指す先） |
+| API の公開形態 | Regional API Gateway + WAF による IP 制限 | Private API Gateway + リソースポリシーによる VPC エンドポイント限定 |
+| デプロイ設定の置き場所 | `parameter.ts` の `deploy_envs` | `parameter.local.ts`（`cdk.json` は上流のまま） |
+
+そのため、後述の「IPアドレス制限の設定」の節は本フォークには適用されません。VPC CIDR・`switchRoleName`・ログレベルなどは `parameter.local.ts` で設定します。
+
+上流の更新を取り込む手順は [docs/UPSTREAM.md](docs/UPSTREAM.md)、デプロイ・破棄の注意点は [docs/operations.md](docs/operations.md) を参照してください。
+
+---
 
 以下は、フォーク元の README.md の記載です。
 
@@ -146,17 +158,38 @@ graph LR
         - `config/apps/`の個別設定ファイルに記述された項目は、`config/defaults/`のデフォルト設定を上書きします。
         - 個別設定ファイルに記述がない項目は、デフォルト設定の値が自動的に適用されます。
 
-#### ネットワーク構成（Private API）
+#### IPアドレス制限の設定
 
-このAPIは Private API Gateway として、プライベートサブネットのみを持つ VPC にデプロイされます。`NetworkStack` が VPC・プライベートサブネット・各種 VPC エンドポイント（`bedrock-runtime`, `bedrock-agent-runtime`, `kms`, `logs`, `execute-api`, `s3`）を作成し、Lambda はプライベートサブネットに配置されます。
+このAPIは、AWS WAFを利用してIPアドレスによるアクセス制限を行うことができます。設定は環境ごとに行います。
 
-API Gateway はリソースポリシーで `aws:SourceVpce` を `execute-api` の VPC エンドポイントに限定しているため、同一 VPC・VPC peering 経由・VPN/Direct Connect 経由のクライアントからのみアクセス可能です。
+1.  **`parameter.ts`を編集する**
 
-VPC の CIDR を変更する場合は `cdk.json` の `vpcCidr` を編集してください（デフォルト: `10.130.0.0/20`）。
+    `parameter.ts`ファイル内の`deploy_envs`オブジェクトに、環境（`-dev`, `-stg`, `-prd`など）ごとの`allowedIpV4AddressRanges`または`allowedIpV6AddressRanges`をCIDR形式で記述します。
 
-#### その他
+    ```typescript
+    // parameter.ts
+    const deploy_envs: Record<string, Partial<StackInput>> = {
+      "-dev": {
+        // 開発環境からのみアクセスを許可する
+        allowedIpV4AddressRanges: [
+          "192.168.0.0/32",
+          "192.168.0.1/32",
+        ],
+      },
+      "-stg": {
+        // ステージング環境からのみアクセスを許可する
+        allowedIpV4AddressRanges: [
+          "192.168.1.0/32",
+          "192.168.1.1/32",
+        ],
+      },
+      // ...
+    };
+    ```
 
-`cdk.json` 内の `switchRoleName` を実際に存在する IAM Role 名を設定してください。（CDK でこの IAM Role を参照するリソースの作成に失敗するため。）
+2.  **デプロイする**
+
+    ファイルを保存して`cdk deploy --all -c env=-dev`を実行すると、指定したIPアドレスのみからのアクセスを許可するWAFルールがAPI Gatewayに適用されます。
 
 ## 設定リファレンス
 
