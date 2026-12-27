@@ -2,35 +2,51 @@
 
 # Query Expansion RAG API on CDK (ガバメント AI 源内 Fork)
 
-This software is a derivative work based on "ガバメント AI 源内" (https://www.digital.go.jp/policies/genai) published by the Digital Agency. It is not endorsed, certified, or guaranteed by the Digital Agency.
+This software is a derivative work based on "[ガバメント AI 源内](https://www.digital.go.jp/policies/genai)" published by the Digital Agency. **It is not endorsed, certified, or guaranteed by the Digital Agency.**
 
 This fork modifies the upstream [genai-ai-api](https://github.com/digital-go-jp/genai-ai-api) to run on a closed network (a VPC with private subnets only).
 
 ## License and Brand Elements
 
-This project is released under the MIT License. Please refer to the LICENSE file for details. Note that the license for the code does not include permission to use brand elements such as the official logo.
+This project is released under the MIT License. Please refer to the [LICENSE](../../LICENSE) file for details. Note that the license for the code does not include permission to use brand elements such as the official logo.
 
-Documents in this project are based on [genai-ai-api](https://github.com/digital-go-jp/genai-ai-api) by Digital Agency of Japan, licensed under CC BY 4.0.
+Documents in this project are based on [genai-ai-api](https://github.com/digital-go-jp/genai-ai-api) by Digital Agency of Japan, licensed under CC BY 4.0 ([LICENSE-CC-BY](../../LICENSE-CC-BY)).
 
 ## Differences in this fork (important)
 
-Everything below is carried over from the upstream README unchanged. The closed-network setup differs from upstream on the following points — read [docs/closed-network-changes.md](docs/closed-network-changes.md) first.
+Everything below the divider is carried over from the upstream README unchanged. The closed-network setup in this fork differs from upstream on the following points.
 
 | Item | Upstream | This fork |
 |---|---|---|
 | Entry point | `bin/qe-rag-apis.ts` | `bin/qe-rag-apis-closed.ts` (what `app` in `cdk.json` points to) |
-| API exposure | Regional API Gateway + IP restriction via WAF | Private API Gateway + VPC-endpoint-only access via resource policy |
-| Where deploy config lives | `deploy_envs` in `parameter.ts` | `parameter.local.ts` (`cdk.json` stays identical to upstream) |
+| API exposure and access control | Regional API Gateway + WAF (IP address / country code restrictions) | Private API Gateway + resource policy (limited to specific VPC endpoints by `aws:SourceVpce`; WAF is not used) |
+| Network and Lambda placement | Outside a VPC; reaches AWS services over the internet | Inside private (isolated) subnets; reaches AWS services through VPC endpoints. You can either create a new VPC or share an existing one |
+| Where app definitions and environment settings live | `cdk.json` and `deploy_envs` in `parameter.ts` | `parameter.local.ts` (created by copying `parameter.local.example.ts`; do not edit `cdk.json`) |
+| Vector store | OpenSearch Serverless (individual CMEK / shared CMEK), S3 Vectors | All three upstream options are supported (`parameter.local.example.ts` uses S3 Vectors as its example) |
+| Connectivity check (calling the API) | `curl` directly from your machine | Call the API from inside the VPC or through an allowed `execute-api` endpoint. Direct `curl` does not work from a machine that has no route to such an endpoint (`TestClientStack` and `tools/invoke-private-api.sh` are provided for verification) |
 
-As a result, the "IP Address Restriction Configuration" section below does not apply to this fork. The VPC CIDR, `switchRoleName`, log level and so on are configured in `parameter.local.ts`.
+The closed network covers how the API is called and how the RAG Lambda function reaches AWS services. OpenSearch Serverless collections still accept connections from public networks, as they do upstream. See [the vector store section of docs/closed-network-changes.md](docs/closed-network-changes.md#ベクトルストアの選択) (Japanese) for details.
 
-See [docs/UPSTREAM.md](docs/UPSTREAM.md) for how upstream updates are merged, and [docs/operations.md](docs/operations.md) for deployment and teardown caveats.
+### How to read the upstream README
+
+The following sections below the divider cannot be applied to this fork as they are. Read them with these changes in mind.
+
+- "Steps to Add a New Application": define applications in `parameter.local.ts`, not in `cdk.json`. Creating a TOML file under `config/apps/` works the same way as upstream.
+- "IP Address Restriction Configuration": this section does not apply, because this fork does not use WAF. Do not edit `parameter.ts` either. All per-environment settings, such as the VPC CIDR, `switchRoleName`, and the log level, go in `parameter.local.ts`.
+- "Deployment Steps": the "project root" is this directory (`aws/query-expansion-rag/`), not the repository root. After `npm ci`, the settings file `parameter.local.ts` is required. If it does not exist yet, run `cp parameter.local.example.ts parameter.local.ts` to create it, then edit it for your environment. If it already exists, do not overwrite it: Git does not track this file, so you cannot restore it. Without this file, the `tsc` and `cdk` commands fail.
+- "How to Use the API": run the `curl` command shown there from inside the VPC, or from a machine that has a route to an allowed `execute-api` endpoint and can resolve the API's hostname. The Private API cannot be reached from any other machine. See [docs/operations.md](docs/operations.md) (Japanese) for how to check connectivity when your machine cannot reach the API.
+
+### Related documents
+
+- [docs/closed-network-changes.md](docs/closed-network-changes.md) (Japanese): changes from upstream, the reasons behind them, and the settings in `parameter.local.ts`
+- [docs/operations.md](docs/operations.md) (Japanese): steps and caveats for initial setup, deployment, data ingestion, connectivity checks, and teardown
+- [docs/UPSTREAM.md](docs/UPSTREAM.md) (Japanese): file ownership and how upstream updates are merged
 
 ---
 
 The following is the content from the Digital Agency's original documentation.
 
-___
+---
 
 ## Overview
 

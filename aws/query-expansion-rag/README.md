@@ -4,33 +4,49 @@
 
 本ソフトウェアは、デジタル庁が公開する [ガバメント AI 源内](https://www.digital.go.jp/policies/genai) を基に開発された派生物です。**デジタル庁による推奨、認証又は保証を受けたものではありません。**
 
-このフォークは、上流 [genai-ai-api](https://github.com/digital-go-jp/genai-ai-api) を閉域ネットワーク（プライベートサブネットのみの VPC）で動作するように改変したものです。
+本フォークは上流の [genai-ai-api](https://github.com/digital-go-jp/genai-ai-api) を、閉域ネットワーク（プライベートサブネットのみの VPC）で動作するように改変したものです。
 
 ## ライセンスとブランド要素
 
-本プロジェクトは MIT License のもとに公開されています。詳細は LICENSE ファイルを参照のこと。なお、コードのライセンス許諾は、公式ロゴ等のブランド要素の使用許諾を含まない。
+本プロジェクトは MIT License のもとに公開されています。詳細は [LICENSE](../../LICENSE) ファイルを参照のこと。なお、コードのライセンス許諾は、公式ロゴ等のブランド要素の使用許諾を含まない。
 
-このプロジェクト内のドキュメントは、デジタル庁 [genai-ai-api](https://github.com/digital-go-jp/genai-ai-api) を元に改変したもので、ライセンスは CC BY 4.0 のもとで提供されています。
+このプロジェクト内のドキュメントは、デジタル庁 [genai-ai-api](https://github.com/digital-go-jp/genai-ai-api) を元に改変したもので、CC BY 4.0（[LICENSE-CC-BY](../../LICENSE-CC-BY)）のもとで提供されています。
 
 ## 本フォークでの差異（重要）
 
-以降の本文は上流の README をそのまま引き継いでいます。閉域構成では以下の点が上流と異なるため、先に [docs/closed-network-changes.md](docs/closed-network-changes.md) を読んでください。
+区切り線より下の本文は上流の README をそのまま引き継いでいます。本フォークの閉域構成は、以下の点が上流と異なります。
 
 | 項目 | 上流 | 本フォーク |
 |---|---|---|
 | エントリポイント | `bin/qe-rag-apis.ts` | `bin/qe-rag-apis-closed.ts`（`cdk.json` の `app` が指す先） |
-| API の公開形態 | Regional API Gateway + WAF による IP 制限 | Private API Gateway + リソースポリシーによる VPC エンドポイント限定 |
-| デプロイ設定の置き場所 | `parameter.ts` の `deploy_envs` | `parameter.local.ts`（`cdk.json` は上流のまま） |
+| API の公開形態とアクセス制御 | Regional API Gateway + WAF（IP アドレス / 国コード制限） | Private API Gateway + リソースポリシー（`aws:SourceVpce` で VPC エンドポイントを限定。WAF は不使用） |
+| ネットワークと Lambda の配置 | VPC 外に配置し、AWS サービスとはインターネット経由で通信 | プライベート（隔離）サブネット内に配置し、AWS サービスとは VPC エンドポイント経由で通信。VPC は新規作成と既存 VPC への相乗りを選択可 |
+| アプリ定義と環境設定の場所 | `cdk.json` と、`parameter.ts` の `deploy_envs` | `parameter.local.ts`（`parameter.local.example.ts` をコピーして作成。`cdk.json` は編集しない） |
+| ベクトルストア | OpenSearch Serverless（個別 CMEK / 共有 CMEK）、S3 Vectors | 上流の 3 方式全てに対応（`parameter.local.example.ts` では S3 Vectors を例示） |
+| 疎通確認（API の呼び出し） | 手元から直接 `curl` | VPC 内、または許可した `execute-api` エンドポイント経由で呼び出す。エンドポイントへの経路がない端末からの直接 `curl` は不可（検証用に `TestClientStack` と `tools/invoke-private-api.sh` を用意） |
 
-そのため、後述の「IPアドレス制限の設定」の節は本フォークには適用されません。VPC CIDR・`switchRoleName`・ログレベルなどは `parameter.local.ts` で設定します。
+閉域化の対象は、API の呼び出し経路と、RAG Lambda から AWS サービスへの通信経路です。OpenSearch Serverless のコレクションは、上流と同じく公開ネットワークから接続できる設定のままです。詳細は [docs/closed-network-changes.md の「ベクトルストアの選択」](docs/closed-network-changes.md#ベクトルストアの選択)を参照してください。
 
-上流の更新を取り込む手順は [docs/UPSTREAM.md](docs/UPSTREAM.md)、デプロイ・破棄の注意点は [docs/operations.md](docs/operations.md) を参照してください。
+### 上流の README の読み替え
+
+区切り線より下の次の節は、本フォークではそのまま適用できません。以下のとおり読み替えてください。
+
+- 「新しいアプリケーションを追加する手順」: アプリは `cdk.json` ではなく `parameter.local.ts` に定義します。`config/apps/` に TOML ファイルを作成する手順は上流と同じです。
+- 「IPアドレス制限の設定」: 本フォークは WAF を使わないため、この節は適用されません。`parameter.ts` も編集しません。VPC CIDR、`switchRoleName`、ログレベルなどの環境ごとの設定は全て `parameter.local.ts` に書きます。
+- 「デプロイ手順」: 「プロジェクトルート」はリポジトリルートではなくこのディレクトリ（`aws/query-expansion-rag/`）を指します。`npm ci` の後、設定ファイル `parameter.local.ts` の用意が必須です。ない場合は `cp parameter.local.example.ts parameter.local.ts` を実行して作成し、環境に合わせて編集します。既にある場合は上書きしないでください。Git の管理対象外のため、上書きすると元に戻せません。このファイルがないと、`tsc` と `cdk` のコマンドが失敗します。
+- 「APIの利用方法」: 記載されている `curl` は、VPC 内か、許可した `execute-api` エンドポイントへの経路と名前解決の設定がある端末から実行してください。それ以外の端末からは Private API に到達できません。手元の端末から到達できない場合の疎通確認の手順は [docs/operations.md](docs/operations.md) を参照してください。
+
+### 関連ドキュメント
+
+- [docs/closed-network-changes.md](docs/closed-network-changes.md): 上流からの変更点と設計意図、`parameter.local.ts` の設定項目
+- [docs/operations.md](docs/operations.md): 初回セットアップ、デプロイ、データ投入、疎通確認、破棄の手順と注意点
+- [docs/UPSTREAM.md](docs/UPSTREAM.md): ファイルの所有区分と、上流の更新を取り込む手順
 
 ---
 
-以下は、フォーク元の README.md の記載です。
+以下は上流の README.md の記載です。
 
-___
+---
 
 ## 概要
 
