@@ -2,21 +2,19 @@
 
 # GENAI AI Applications (Closed-Network Fork)
 
-> **This repository is a fork.**
-> It is a derivative work based on [genai-ai-api](https://github.com/digital-go-jp/genai-ai-api)
-> by the Digital Agency, and is **not endorsed, certified, or guaranteed by the Digital Agency.**
+> **This repository is a fork.** It is a derivative work based on "[ガバメント AI 源内](https://www.digital.go.jp/policies/genai)" ([genai-ai-api](https://github.com/digital-go-jp/genai-ai-api), "upstream" below) published by the Digital Agency. **It is not endorsed, certified, or guaranteed by the Digital Agency.**
 >
-> | | |
+> | Item | Description |
 > |---|---|
-> | Maintained directory | **[`aws/query-expansion-rag`](aws/query-expansion-rag) only** — modified to run on a closed network (a VPC with private subnets only) |
-> | Other directories | `azure/`, `google-cloud/` and the other `aws/` apps are carried over from upstream unmodified |
-> | Closed-network changes | [aws/query-expansion-rag/docs/closed-network-changes.md](aws/query-expansion-rag/docs/closed-network-changes.md) |
-> | Upstream sync procedure | [aws/query-expansion-rag/docs/UPSTREAM.md](aws/query-expansion-rag/docs/UPSTREAM.md) |
+> | Maintained directory | [`aws/query-expansion-rag`](aws/query-expansion-rag) only. It is modified to run on a closed network (a VPC with private subnets only) |
+> | Other directories | Application directories other than `aws/query-expansion-rag`, such as `azure/` and `google-cloud/`, are carried over from upstream unmodified |
+> | Closed-network changes | [aws/query-expansion-rag/docs/closed-network-changes.md](aws/query-expansion-rag/docs/closed-network-changes.md) (Japanese) |
+> | Deployment & operations notes | [aws/query-expansion-rag/docs/operations.md](aws/query-expansion-rag/docs/operations.md) (Japanese) |
+> | Upstream sync procedure | [aws/query-expansion-rag/docs/UPSTREAM.md](aws/query-expansion-rag/docs/UPSTREAM.md) (Japanese) |
 >
-> Issues and pull requests are accepted only for changes specific to this fork.
-> For anything in the upstream code, please use the
-> [upstream repository](https://github.com/digital-go-jp/genai-ai-api).
-> See [.github/SECURITY.md](.github/SECURITY.md) for vulnerability reporting.
+> Issues and pull requests are accepted only for changes specific to this fork. For anything in the upstream code, please use the [upstream repository](https://github.com/digital-go-jp/genai-ai-api). See [.github/SECURITY.md](.github/SECURITY.md) for vulnerability reporting.
+>
+> This project is released under the MIT License. Please refer to the [LICENSE](LICENSE) file for details. Note that the license for the code does not include permission to use brand elements such as the official logo. Documents are provided under CC BY 4.0 ([LICENSE-CC-BY](LICENSE-CC-BY)).
 
 ---
 
